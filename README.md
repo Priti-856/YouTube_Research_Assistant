@@ -32,6 +32,7 @@ Step 3: Map-Reduce Summarization (tools/summarizer.py)
    ▼
 Step 4: Q&A Mode / RAG (tools/rag_qa.py)
        └── Chunks & indexes transcripts in FAISS for cited Q&A
+```
 
 🛠️ Tech Stack
 Language: Python 3.13
