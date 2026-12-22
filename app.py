@@ -28,33 +28,38 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-    .main-header {
-        font-size: 2.3rem;
-        font-weight: 700;
-        background: linear-gradient(90deg, #FF0000 0%, #FF6B6B 100%);
-        -webkit-background-clip: text;
-        -webkit-text-fill-color: transparent;
-        margin-bottom: 0.2rem;
+    .block-container { padding-top: 2rem; max-width: 1180px; }
+    .hero-wrap { text-align: center; padding: 1.5rem 1rem 1rem 1rem; }
+    .hero-badge {
+        display: inline-block; padding: 4px 12px; border-radius: 999px;
+        font-size: 0.78rem; font-weight: 600; color: #FF4B4B;
+        background: rgba(255, 75, 75, 0.10); border: 1px solid rgba(255, 75, 75, 0.25);
     }
-    .sub-header {
-        color: #888;
-        font-size: 1.05rem;
-        margin-bottom: 1.5rem;
+    .hero-title { font-size: 2.7rem; font-weight: 800; margin: 0.5rem 0 0 0; }
+    .hero-title span {
+        background: linear-gradient(90deg, #FF2A2A 0%, #FF7A59 100%);
+        -webkit-background-clip: text; -webkit-text-fill-color: transparent;
     }
+    .hero-subtitle { color: #8b949e; font-size: 1.05rem; margin-top: 0.5rem; }
+    .kpi-card {
+        border: 1px solid rgba(128, 128, 128, 0.2); border-radius: 14px;
+        padding: 14px; background: rgba(128, 128, 128, 0.04); text-align: center;
+    }
+    .kpi-value { font-size: 1.4rem; font-weight: 700; }
+    .kpi-label { font-size: 0.78rem; color: #8b949e; text-transform: uppercase; }
     .video-card {
-        border: 1px solid rgba(128, 128, 128, 0.2);
-        border-radius: 12px;
-        padding: 16px;
-        margin-bottom: 16px;
-        background-color: rgba(128, 128, 128, 0.05);
+        border: 1px solid rgba(128, 128, 128, 0.2); border-radius: 16px;
+        padding: 20px; margin-bottom: 18px; background: rgba(128, 128, 128, 0.03);
     }
-    .stTabs [data-baseweb="tab-list"] {
-        gap: 12px;
+    .video-card:hover { border-color: rgba(255, 75, 75, 0.45); }
+    .pill {
+        display: inline-block; padding: 3px 10px; margin: 4px 6px 4px 0;
+        border-radius: 999px; font-size: 0.78rem;
+        background: rgba(128, 128, 128, 0.12); border: 1px solid rgba(128, 128, 128, 0.2);
     }
-    .stTabs [data-baseweb="tab"] {
-        padding: 10px 20px;
-        border-radius: 8px 8px 0 0;
-        font-weight: 600;
+    .brief-box {
+        border: 1px solid rgba(128, 128, 128, 0.2); border-radius: 16px;
+        padding: 24px 28px; background: rgba(128, 128, 128, 0.03); margin-bottom: 16px;
     }
     </style>
     """,
@@ -93,10 +98,10 @@ with st.sidebar:
     st.markdown(
         """
         **Modular Architecture:**
-        1. `youtube_search.py` — Topic Search
-        2. `transcript_tool.py` — Async Fetch
-        3. `summarizer.py` — Map-Reduce Brief
-        4. `rag_qa.py` — FAISS Q&A Mode
+1. `youtube_search.py` — Topic Search
+2. `transcript_tool.py` — Async Fetch
+3. `summarizer.py` — Map-Reduce Brief
+4. `rag_qa.py` — FAISS Q&A Mode
         """
     )
 
@@ -109,9 +114,14 @@ with st.sidebar:
 # ---------------------------------------------------------
 # Main Header & Search Form
 # ---------------------------------------------------------
-st.markdown('<div class="main-header">YouTube Research Assistant Chain</div>', unsafe_allow_html=True)
 st.markdown(
-    '<div class="sub-header">Search top videos, fetch transcripts in parallel, synthesize a research brief, and chat with the combined knowledge base.</div>',
+    """
+    <div class="hero-wrap">
+        <div class="hero-badge">AI-POWERED RESEARCH</div>
+        <h1 class="hero-title">YouTube <span>Research Assistant</span></h1>
+        <p class="hero-subtitle">Turn top YouTube videos into a research brief and cited Q&A knowledge base.</p>
+    </div>
+    """,
     unsafe_allow_html=True,
 )
 
@@ -137,56 +147,51 @@ if run_btn:
     else:
         llm = ChatOpenAI(api_key=api_key, model=model_name, temperature=0.3)
 
-        with st.status("Running 4-step YouTube Research Pipeline...", expanded=True) as status:
-            # Step 1
-            st.write("🔎 **Step 1/4:** Searching YouTube (`tools/youtube_search.py`)...")
+        with st.spinner(f"Analyzing top YouTube videos for **{topic_input.strip()}**..."):
             videos = search_youtube_videos(topic_input.strip(), max_results=num_videos)
             if not videos:
-                status.update(label="No videos found.", state="error")
+                st.error("No videos found.")
                 st.stop()
-            st.write(f"Found **{len(videos)}** videos.")
 
-            # Step 2
-            st.write("⚡ **Step 2/4:** Fetching transcripts in parallel (`tools/transcript_tool.py`)...")
             videos_with_transcripts = asyncio.run(fetch_all_transcripts_async(videos))
             valid_videos = [v for v in videos_with_transcripts if v["status"] == "ok"]
             if not valid_videos:
-                status.update(label="No transcripts could be fetched (captions disabled).", state="error")
+                for v in videos_with_transcripts:
+                    st.error(f"Could not load captions for **{v['title']}**: {v.get('error', 'Unavailable')}")
                 st.stop()
-            st.write(f"Successfully fetched **{len(valid_videos)}/{len(videos)}** transcripts.")
 
-            # Step 3
-            st.write("🧠 **Step 3/4:** Generating summaries & brief (`tools/summarizer.py`)...")
             valid_videos, research_brief = asyncio.run(
                 run_summarization_pipeline(llm, topic_input.strip(), valid_videos)
             )
-
-            # Step 4
-            st.write("🗂️ **Step 4/4:** Building FAISS index (`tools/rag_qa.py`)...")
             vector_store = build_faiss_index(valid_videos, api_key)
 
-            # Save state
             st.session_state.topic = topic_input.strip()
             st.session_state.videos_data = valid_videos
             st.session_state.research_brief = research_brief
             st.session_state.vector_store = vector_store
             st.session_state.chat_history = []
             st.session_state.research_done = True
+            st.rerun()
 
-            status.update(label="Research pipeline complete!", state="complete", expanded=False)
+           # status.update(label="Research pipeline complete!", state="complete", expanded=False)
 
 # ---------------------------------------------------------
 # Results Dashboard
 # ---------------------------------------------------------
 if st.session_state.research_done:
-    st.success(f"Showing research results for: **{st.session_state.topic}** ({len(st.session_state.videos_data)} videos indexed)")
-
+    total_words = max(1, sum(len(v.get("transcript", "")) for v in st.session_state.videos_data) // 5)
+    k1, k2, k3 = st.columns(3)
+    k1.markdown(f'<div class="kpi-card"><div class="kpi-value">🎥 {len(st.session_state.videos_data)}</div><div class="kpi-label">Videos Indexed</div></div>', unsafe_allow_html=True)
+    k2.markdown(f'<div class="kpi-card"><div class="kpi-value">📝 {total_words:,}</div><div class="kpi-label">Words Analyzed</div></div>', unsafe_allow_html=True)
+    k3.markdown(f'<div class="kpi-card"><div class="kpi-value">⚡ {model_name}</div><div class="kpi-label">Active Model</div></div>', unsafe_allow_html=True)
     tab_brief, tab_videos, tab_qa = st.tabs(
         ["📄 Research Brief", "🎥 Video Summaries", "💬 Q&A Mode (RAG)"]
     )
 
     with tab_brief:
+        t.markdown('<div class="brief-box">', unsafe_allow_html=True)
         st.markdown(st.session_state.research_brief)
+        st.markdown('</div>', unsafe_allow_html=True)
         st.download_button(
             label="📥 Download Brief (.md)",
             data=st.session_state.research_brief,
@@ -202,7 +207,12 @@ if st.session_state.research_done:
                 with c1:
                     if vid.get("thumbnail"):
                         st.image(vid["thumbnail"], use_container_width=True)
-                    st.caption(f"⏱ {vid['duration']} • 👁 {vid['views']}")
+                    st.markdown(
+    f'<span class="pill">👤 {vid["channel"]}</span> '
+    f'<span class="pill">⏱ {vid["duration"]}</span> '
+    f'<span class="pill">👁 {vid["views"]}</span>',
+    unsafe_allow_html=True,
+)
                     st.link_button("▶️ Watch on YouTube", vid["url"], use_container_width=True)
                 with c2:
                     st.markdown(f"#### {idx}. {vid['title']}")
